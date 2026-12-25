@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offline Notes AI</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0f766e">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="logo">N</span>
+    <div>
+      <h1>Offline Notes AI</h1>
+      <p>Give it material, get notes back. The AI runs on your own device.</p>
+    </div>
+  </div>
+  <div class="pills">
+    <span id="netPill" class="pill">…</span>
+    <span id="gpuPill" class="pill">…</span>
+  </div>
+</header>
+
+<div id="banner" class="banner" hidden></div>
+
+<main class="grid">
+  <section class="col">
+    <article class="card">
+      <h2><span class="num">1</span> Your material</h2>
+      <textarea id="input" placeholder="Paste text here, or load files with the button below…" aria-label="Source material"></textarea>
+      <div class="row">
+        <label class="btn ghost">Load files (.txt .md .pdf .html .csv .srt)
+          <input id="file" type="file" multiple hidden accept=".txt,.md,.markdown,.csv,.json,.html,.htm,.pdf,.srt,.vtt,text/*,application/pdf">
+        </label>
+        <button id="clearBtn" class="btn ghost" type="button">Clear</button>
+      </div>
+      <p id="stats" class="muted"></p>
+    </article>
+
+    <article class="card">
+      <h2><span class="num">2</span> What kind of notes?</h2>
+      <div id="styles" class="chips" role="radiogroup" aria-label="Note style"></div>
+      <p id="styleHint" class="muted"></p>
+      <p id="draftWarn" class="warnbox" hidden><b>Draft for physician review.</b> Small offline models can miss or mix up details. Check every value, dose and plan against the chart before signing. Missing sections are marked “Not documented”.</p>
+      <textarea id="custom" class="small" hidden placeholder="Tell the AI exactly what to produce, e.g. “List every drug, dose and indication in a table.”"></textarea>
+      <div class="two">
+        <label>Detail
+          <select id="detail">
+            <option value="brief">Brief</option>
+            <option value="standard" selected>Standard</option>
+            <option value="detailed">Detailed</option>
+          </select>
+        </label>
+        <label>Language
+          <select id="lang">
+            <option value="same">Same as the source</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+      </div>
+    </article>
+
+    <article class="card">
+      <h2><span class="num">3</span> The AI model</h2>
+      <select id="model" aria-label="AI model"></select>
+      <p id="modelHint" class="muted"></p>
+      <div class="progress" id="progressWrap" hidden><div id="bar"></div></div>
+      <p id="progressMsg" class="muted" hidden></p>
+      <div class="row">
+        <button id="loadBtn" class="btn ghost" type="button">Download / load model</button>
+        <button id="removeBtn" class="btn ghost danger" type="button" hidden>Remove from this browser</button>
+      </div>
+      <p id="storage" class="muted"></p>
+    </article>
+
+    <div class="sticky">
+      <button id="goBtn" class="btn primary big" type="button">Make notes</button>
+      <button id="stopBtn" class="btn danger big" type="button" hidden>Stop</button>
+    </div>
+  </section>
+
+  <section class="col">
+    <article class="card">
+      <div class="out-head">
+        <h2>Your notes</h2>
+        <div class="row tight">
+          <button id="copyBtn" class="btn ghost small" type="button" disabled>Copy</button>
+          <button id="dlBtn" class="btn ghost small" type="button" disabled>Download .md</button>
+          <button id="saveBtn" class="btn ghost small" type="button" disabled>Save</button>
+        </div>
+      </div>
+      <p id="runStatus" class="muted" aria-live="polite"></p>
+      <p id="check" class="banner inline" role="alert" hidden></p>
+      <div id="output" class="md empty">Your notes will appear here.</div>
+      <details id="work" class="work" hidden>
+        <summary>Working notes (what the AI pulled from each part)</summary>
+        <div id="workBody" class="md"></div>
+      </details>
+    </article>
+
+    <article class="card">
+      <h2>Saved notes</h2>
+      <div id="saved"></div>
+      <button id="wipeBtn" class="btn ghost small danger" type="button" hidden>Erase all saved notes</button>
+      <p class="muted">Saved notes stay unencrypted in this browser. Do not save patient notes on a shared computer.</p>
+    </article>
+
+    <article class="card faq">
+      <h2>How the offline part works</h2>
+      <p>The first time you pick a model, your browser downloads it once and stores it. After that, nothing leaves your device and no internet is needed. Your text is never uploaded anywhere.</p>
+      <p>Small models make mistakes, so check anything important (numbers, doses, names) against the source.</p>
+    </article>
+  </section>
+</main>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
