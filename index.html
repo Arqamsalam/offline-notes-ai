@@ -45,7 +45,15 @@
       <div id="styles" class="chips" role="radiogroup" aria-label="Note style"></div>
       <p id="styleHint" class="muted"></p>
       <p id="draftWarn" class="warnbox" hidden><b>Draft for physician review.</b> Small offline models can miss or mix up details. Check every value, dose and plan against the chart before signing. Missing sections are marked “Not documented”.</p>
-      <textarea id="custom" class="small" hidden placeholder="Tell the AI exactly what to produce, e.g. “List every drug, dose and indication in a table.”"></textarea>
+      <label class="instr" for="custom" id="instrLabel">Your instructions (optional)</label>
+      <textarea id="custom" class="small" placeholder="How should the note be written? For example: “One-line summary first. Problems in order of urgency. Plan as short bullets. Put DVT prophylaxis, diet and code status at the end. No full sentences.”"></textarea>
+      <p id="instrInfo" class="muted"></p>
+      <div class="row">
+        <input id="typeName" type="text" maxlength="40" placeholder="Name, e.g. My ICU note" aria-label="Name for your note type">
+        <button id="keepType" class="btn ghost small" type="button">Save as my note type</button>
+        <button id="delType" class="btn ghost small danger" type="button" hidden>Delete this note type</button>
+      </div>
+      <p class="muted">Put only the format here, not patient details. Instructions stay stored in this browser.</p>
       <div class="two">
         <label>Detail
           <select id="detail">

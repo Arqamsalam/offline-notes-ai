@@ -36,6 +36,9 @@ The AI is told to copy values exactly, never add findings, and write "Not docume
 instead of guessing. Paste your raw material (rounding notes, results, overnight events, a prior note)
 and it drafts the structure.
 
+**Your instructions:** every note type has an instructions box, remembered per type on that device. Name a set
+and save it to get your own button under "My note types". Instructions control format, never the facts.
+
 **Important limits:** these are 3–8 billion-parameter models, far smaller than cloud AI. They know
 medicine reasonably well but can miss details, mix up numbers, and their knowledge stops at their
 training date, so guidelines may be out of date. Treat every output as a draft and verify it against
@@ -44,4 +47,4 @@ the chart before signing. Handling of PHI and compliance remain your responsibil
 ## Files
 `index.html app.js lib.js style.css sw.js` is the app. `vendor/` holds the AI engine (WebLLM 0.2.89) and
 PDF reader (PDF.js 6.5), bundled so no internet is needed to load the app.
-Scanned (image-only) PDFs need OCR first. If you edit app files, change `ona-shell-v3` in `sw.js`.
+Scanned (image-only) PDFs need OCR first. If you edit app files, change `ona-shell-v4` in `sw.js`.

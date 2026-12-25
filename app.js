@@ -1,7 +1,7 @@
 import * as webllm from "./vendor/web-llm.js";
 import * as pdfjsLib from "./vendor/pdf.min.mjs";
 import {
-  STYLES, DETAIL, EMR_TOKENS, chunkBudgetChars, splitIntoChunks, groupToFit,
+  STYLES as BUILTIN, DETAIL, EMR_TOKENS, MAX_INSTR_TOKENS, instrTokens, chunkBudgetChars, splitIntoChunks, groupToFit,
   finalMessages, mapMessages, squashMessages, renderMarkdown,
   countWords, slugify, titleFromMarkdown, cleanSubtitles, unsupportedNumbers
 } from "./lib.js";
@@ -16,7 +16,7 @@ const el = {
   progressMsg: $("progressMsg"), loadBtn: $("loadBtn"), removeBtn: $("removeBtn"), storage: $("storage"),
   goBtn: $("goBtn"), stopBtn: $("stopBtn"), copyBtn: $("copyBtn"), dlBtn: $("dlBtn"), saveBtn: $("saveBtn"),
   runStatus: $("runStatus"), output: $("output"), work: $("work"), workBody: $("workBody"),
-  saved: $("saved"), draftWarn: $("draftWarn"), check: $("check"), wipeBtn: $("wipeBtn"), banner: $("banner"), netPill: $("netPill"), gpuPill: $("gpuPill")
+  saved: $("saved"), draftWarn: $("draftWarn"), check: $("check"), instrLabel: $("instrLabel"), instrInfo: $("instrInfo"), keepType: $("keepType"), typeName: $("typeName"), delType: $("delType"), wipeBtn: $("wipeBtn"), banner: $("banner"), netPill: $("netPill"), gpuPill: $("gpuPill")
 };
 
 /* ---------- Models (base names; the quantisation is picked to suit the GPU) ---------- */
@@ -31,6 +31,20 @@ const MODELS = [
 ];
 const IS_PHONE = /iPhone|iPad|Android/i.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const DEFAULT_MODEL = IS_PHONE ? "Qwen2.5-1.5B-Instruct" : "Qwen2.5-3B-Instruct";
+
+/* Note types you create yourself: {id: {base, label, text}}. Instructions are remembered per note type. */
+const readJson = (k) => { try { return JSON.parse(localStorage.getItem(k) || "{}") || {}; } catch { return {}; } };
+const writeJson = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { setBanner("Could not save: browser storage is full or blocked."); return false; } };
+const MINE = "ona.mytypes.v1", INSTR = "ona.instructions.v1";
+let mine = readJson(MINE), instr = readJson(INSTR);
+let STYLES = {};
+function mergeStyles() {
+  STYLES = { ...BUILTIN };
+  for (const [id, t] of Object.entries(mine)) if (BUILTIN[t.base]) STYLES[id] = { ...BUILTIN[t.base], base: t.base, label: t.label, mine: true };
+}
+mergeStyles();
+const baseOf = (k) => STYLES[k].base || k;
+const instructions = () => el.custom.value.trim();
 const isEmr = (k) => STYLES[k] && STYLES[k].group === "emr";
 
 let hasF16 = false;
@@ -70,7 +84,7 @@ function updateStats() {
   const text = el.input.value;
   if (!text.trim()) { el.stats.textContent = ""; return; }
   const words = countWords(text);
-  const parts = splitIntoChunks(text.trim(), chunkBudgetChars(text.trim(), outputTokens())).length;
+  const parts = splitIntoChunks(text.trim(), chunkBudgetChars(text.trim(), Math.max(outputTokens(), 900), instrTokens(instructions()))).length;
   el.stats.textContent = `${words.toLocaleString()} words · ${text.length.toLocaleString()} characters · will be read in ${parts} part${parts === 1 ? "" : "s"}`;
 }
 el.input.addEventListener("input", updateStats);
@@ -124,37 +138,74 @@ el.file.addEventListener("change", async () => {
 });
 
 /* ---------- Step 2: style ---------- */
-function buildStyles() {
+function buildStyles(pick) {
+  mergeStyles();
   el.styles.innerHTML = "";
-  const groups = { emr: "Clinical / EMR notes", general: "General notes" };
+  const groups = { mine: "My note types", emr: "Clinical / EMR notes", general: "General notes" };
   let first = true;
   for (const [gk, gname] of Object.entries(groups)) {
+    const items = Object.entries(STYLES).filter(([, v]) => (v.mine ? "mine" : v.group) === gk);
+    if (!items.length) continue;
     const h = document.createElement("div"); h.className = "grp"; h.textContent = gname; el.styles.appendChild(h);
-    for (const [key, s] of Object.entries(STYLES).filter(([, v]) => v.group === gk)) {
+    for (const [key, s] of items) {
       const lab = document.createElement("label");
       lab.className = "chip";
-      lab.innerHTML = `<input type="radio" name="style" value="${key}" ${first ? "checked" : ""}><span>${s.label}</span>`;
+      lab.innerHTML = `<input type="radio" name="style" value="${key}" ${(pick ? key === pick : first) ? "checked" : ""}><span></span>`;
+      lab.querySelector("span").textContent = s.label;
       el.styles.appendChild(lab); first = false;
     }
   }
-  el.styles.addEventListener("change", syncStyle);
   syncStyle();
 }
+el.styles.addEventListener("change", syncStyle);
 const currentStyle = () => (document.querySelector('input[name="style"]:checked') || {}).value || "summary";
 // Room to reserve for the answer, so the source and the notes both fit in the model's window.
 function outputTokens() {
   const k = currentStyle();
-  return isEmr(k) ? EMR_TOKENS : k === "custom" ? 1200 : DETAIL[el.detail.value].tokens;
+  return isEmr(k) ? EMR_TOKENS : STYLES[k].needsInstr ? 1200 : DETAIL[el.detail.value].tokens;
 }
 el.detail.addEventListener("change", updateStats);
 function syncStyle() {
   const k = currentStyle();
   el.styleHint.textContent = STYLES[k].hint;
-  el.custom.hidden = k !== "custom";
-  el.detail.disabled = k === "custom" || isEmr(k);
+  const s = STYLES[k];
+  if (s.mine) el.styleHint.textContent = `Your own version of “${BUILTIN[s.base].label}”.`;
+  el.custom.value = (s.mine ? mine[k].text : instr[k]) || "";
+  el.instrLabel.textContent = s.needsInstr ? "Your instructions" : "Your instructions (optional)";
+  el.detail.disabled = !!s.needsInstr || isEmr(k);
+  el.delType.hidden = !s.mine;
+  showInstrInfo();
   el.draftWarn.hidden = !isEmr(k);
   updateStats();
 }
+
+function showInstrInfo() {
+  const n = instrTokens(instructions());
+  el.instrInfo.textContent = n > MAX_INSTR_TOKENS
+    ? "Too long for the model to follow. Please shorten it."
+    : n ? "Remembered for this note type on this device." : "";
+}
+el.custom.addEventListener("input", () => {
+  const k = currentStyle();
+  if (STYLES[k].mine) { mine[k].text = el.custom.value; writeJson(MINE, mine); }
+  else { instr[k] = el.custom.value; writeJson(INSTR, instr); }
+  showInstrInfo(); updateStats();
+});
+el.keepType.addEventListener("click", () => {
+  const label = el.typeName.value.trim().slice(0, 40), text = instructions();
+  if (!text) { setBanner("Write your instructions first, then save them as a note type."); return; }
+  if (!label) { setBanner("Give your note type a name first."); el.typeName.focus(); return; }
+  const k = currentStyle(), id = "my" + Date.now();
+  mine[id] = { base: baseOf(k), label, text };
+  if (!writeJson(MINE, mine)) { delete mine[id]; return; }
+  el.typeName.value = ""; setBanner(""); buildStyles(id); status(`Saved “${label}” as a note type.`);
+});
+el.delType.addEventListener("click", () => {
+  const k = currentStyle();
+  if (!STYLES[k].mine || !confirm(`Delete your note type “${STYLES[k].label}”?`)) return;
+  const back = baseOf(k);
+  delete mine[k]; writeJson(MINE, mine); buildStyles(back);
+});
 
 /* ---------- Step 3: model ---------- */
 async function buildModelMenu() {
@@ -281,7 +332,8 @@ async function makeNotes() {
   setBanner("");
   if (!text) { setBanner("Paste some text or load a file first."); return; }
   const style = currentStyle(), detail = el.detail.value, lang = el.lang.value, custom = el.custom.value.trim();
-  if (style === "custom" && !custom) { setBanner("Type your instruction in the box under the style buttons."); return; }
+  if (STYLES[style].needsInstr && !custom) { setBanner("Type your instructions in the box under the note types."); return; }
+  if (instrTokens(custom) > MAX_INSTR_TOKENS) { setBanner("Your instructions are too long for the model to follow. Please shorten them."); return; }
 
   stopRequested = false; anyCutOff = false;
   el.check.hidden = true;
@@ -295,7 +347,7 @@ async function makeNotes() {
     await ensureModel();
 
     const finalTokens = outputTokens();
-    const budget = chunkBudgetChars(text, Math.max(finalTokens, 900));
+    const budget = chunkBudgetChars(text, Math.max(finalTokens, 900), instrTokens(custom));
     const chunks = splitIntoChunks(text, budget);
     const clinical = isEmr(style);
     let material = text, fromNotes = false;
@@ -307,7 +359,7 @@ async function makeNotes() {
       for (let i = 0; i < chunks.length; i++) {
         if (stopRequested) throw new Error("Stopped.");
         status(`Reading part ${i + 1} of ${chunks.length}…`);
-        const n = await ask(mapMessages({ chunk: chunks[i], i: i + 1, n: chunks.length, lang, clinical }), 900);
+        const n = await ask(mapMessages({ chunk: chunks[i], i: i + 1, n: chunks.length, lang, clinical, custom }), 900);
         notes.push(n);
         el.workBody.innerHTML = renderMarkdown(notes.map((x, k) => `**Part ${k + 1}**\n\n${x}`).join("\n\n---\n\n"));
       }
@@ -327,7 +379,7 @@ async function makeNotes() {
     }
 
     status("Writing your notes…");
-    const out = await ask(finalMessages({ style, detail, lang, custom, material, fromNotes }), finalTokens, paintOutput);
+    const out = await ask(finalMessages({ style: baseOf(style), detail, lang, custom, material, fromNotes }), finalTokens, paintOutput);
     paintOutput(out);
     await new Promise((r) => requestAnimationFrame(r));
     showCheck(out, text, cutOff, anyCutOff);

@@ -23,8 +23,11 @@ export function charsPerToken(text) {
   return digits > 0.04 ? 2.4 : 3.2; // labs and vitals use more tokens per character
 }
 
-export function chunkBudgetChars(text, outTokens = 900) {
-  const usable = Math.max(600, CTX - outTokens - 500); // 500 ≈ instructions overhead
+export const MAX_INSTR_TOKENS = 900;
+export const instrTokens = (t) => (t ? Math.ceil(t.length / charsPerToken(t)) : 0);
+
+export function chunkBudgetChars(text, outTokens = 900, extraTokens = 0) {
+  const usable = Math.max(600, CTX - outTokens - 500 - extraTokens); // 500 ≈ instructions overhead
   return Math.floor(usable * charsPerToken(text));
 }
 
@@ -134,15 +137,20 @@ export const STYLES = {
     hint: "Illness severity, Patient summary, Action list, Situation awareness, Synthesis.",
     instr: "an I-PASS handoff with these headings: Illness severity (stable / watcher / unstable, only if the text supports it, otherwise 'Not documented'), Patient summary, Action list (checklist with '- [ ]'), Situation awareness and contingency planning (if X then Y, only if supported), Synthesis by receiver (leave as a prompt for the receiver)"
   },
+  customemr: {
+    group: "emr", label: "My own EMR format", needsInstr: true,
+    hint: "You describe the note. The clinical safety rules still apply.",
+    instr: "a clinical note in exactly the format the physician describes in the instructions below"
+  },
   patientinfo: {
     group: "emr", label: "Patient instructions",
     hint: "Plain-language instructions for the patient (about 6th-grade reading level).",
     instr: "plain-language instructions written directly to the patient at about a 6th-grade reading level: what happened, medicines, what to do at home, warning signs that need a call or the ER, and follow-up. Use short sentences and no jargon"
   },
   custom: {
-    group: "general",     label: "My own instruction",
+    group: "general",     label: "My own instruction", needsInstr: true,
     hint: "Tell the AI exactly what you want.",
-    instr: ""
+    instr: "notes in exactly the form described in the instructions below"
   }
 };
 
@@ -182,21 +190,28 @@ function lengthLine(style, detail) {
   return style === "cards" ? `Make about ${d.cards} cards.` : d.words;
 }
 
+// The person's own writing instructions. They steer format and wording, never the facts.
+function instrBlock(custom) {
+  if (!custom) return "";
+  return `\n\nThe reader's own instructions. Follow them for format, order, wording and length; where they differ from the format above, they win:\n<<<\n${custom}\n>>>\nThey never allow adding facts: if they ask for something the text does not contain, write 'Not documented'.\n`;
+}
+
 // Final pass: turn source text (or merged working notes) into the chosen style.
 export function finalMessages({ style, detail, lang, custom, material, fromNotes }) {
   const s = STYLES[style] || STYLES.summary;
   const clinical = s.group === "emr";
-  const what = style === "custom" ? (custom || "Make clear, useful notes.") : `Turn the text into ${s.instr}.`;
+  const what = `Turn the text into ${s.instr}.` + instrBlock(custom);
   const intro = fromNotes
     ? "Below are bullet notes taken from consecutive parts of ONE document. Treat them together as the document."
     : "Below is the source text.";
-  const user = `${intro}\n\nTask: ${what}\n${style === "custom" || clinical ? "" : lengthLine(style, detail) + "\n"}\n--- TEXT START ---\n${material}\n--- TEXT END ---`;
+  const user = `${intro}\n\nTask: ${what}\n${s.needsInstr || clinical ? "" : lengthLine(style, detail) + "\n"}\n--- TEXT START ---\n${material}\n--- TEXT END ---`;
   return [{ role: "system", content: systemPrompt(lang, clinical) }, { role: "user", content: user }];
 }
 
 // Map pass: pull the facts out of one part of a long document.
-export function mapMessages({ chunk, i, n, lang, clinical = false }) {
-  const user = `This is part ${i} of ${n} of a longer document.\n\nTask: extract the important facts, definitions, numbers, names, arguments and conclusions from THIS part as concise bullet notes. Keep specifics, and copy numbers, units, doses and dates exactly. No introduction or conclusion.\n\n--- TEXT START ---\n${chunk}\n--- TEXT END ---`;
+export function mapMessages({ chunk, i, n, lang, clinical = false, custom = "" }) {
+  const want = custom ? `\n\nThe finished notes will follow these instructions, so be sure to keep any facts they need (do not format the notes yet):\n<<<\n${custom}\n>>>` : "";
+  const user = `This is part ${i} of ${n} of a longer document.\n\nTask: extract the important facts, definitions, numbers, names, arguments and conclusions from THIS part as concise bullet notes. Keep specifics, and copy numbers, units, doses and dates exactly. No introduction or conclusion.${want}\n\n--- TEXT START ---\n${chunk}\n--- TEXT END ---`;
   return [{ role: "system", content: systemPrompt(lang, clinical) }, { role: "user", content: user }];
 }
 

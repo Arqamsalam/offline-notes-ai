@@ -1,6 +1,6 @@
 // Service worker: keeps the app itself (not the AI model) available with no internet.
 // The model files are cached separately by the AI library in the browser's Cache Storage.
-const CACHE = "ona-shell-v3"; // bump this number if you edit the app files
+const CACHE = "ona-shell-v4"; // bump this number if you edit the app files
 const SHELL = [
   "./", "./index.html", "./app.js", "./lib.js", "./style.css",
   "./manifest.webmanifest", "./icon.svg", "./icon-192.png", "./icon-512.png",

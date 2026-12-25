@@ -94,3 +94,5 @@ label select { margin-top: 4px; color: var(--ink); }
 .warnbox { margin: 10px 0 0; padding: 9px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--ink); font-size: .87rem; border: 1px solid var(--accent); }
 [hidden] { display: none !important; }
 .banner.inline { margin: 10px 0; font-size: .9rem; }
+.instr { margin-top: 14px; font-weight: 600; color: var(--ink); }
+input[type="text"] { flex: 1 1 160px; min-width: 0; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px; }
